@@ -1,0 +1,1654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Class Schedule Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style id="dynamic-print-style">
+        @media print {
+            @page { size: landscape; margin: 1cm; }
+        }
+    </style>
+    <style>
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+        .scrollbar-hide {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Custom Input styling for datalists */
+        input::-webkit-calendar-picker-indicator {
+            opacity: 100;
+            cursor: pointer;
+            color: #64748b;
+        }
+        @media print {
+            body { background-color: white !important; }
+            .print\:hidden { display: none !important; }
+            .print\:block { display: block !important; }
+            .print\:bg-transparent { background-color: transparent !important; }
+            .print\:border-none { border: none !important; }
+            .print\:shadow-none { box-shadow: none !important; }
+            .print\:text-black { color: black !important; }
+            input { border: none !important; background: transparent !important; }
+            table { page-break-inside: auto; }
+            tr { page-break-inside: avoid; page-break-after: auto; }
+            
+            /* Forces a new page for each class or teacher */
+            .print-page-break {
+                page-break-after: always;
+                break-after: page;
+                margin-bottom: 0 !important;
+            }
+            /* Ensures the last item doesn't spawn an empty blank page */
+            .print-page-break:last-child {
+                page-break-after: auto;
+                break-after: auto;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800 print:bg-white">
+
+    <!-- Global Datalists for Auto-complete -->
+    <datalist id="datalist-subjects"></datalist>
+    <datalist id="datalist-teachers"></datalist>
+
+    <!-- Custom Modal Overlay -->
+    <div id="modal-overlay" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-center justify-center backdrop-blur-sm print:hidden">
+        <div class="bg-white rounded-xl shadow-xl max-w-sm w-full mx-4 p-6 border border-slate-200">
+            <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">Notification</h3>
+            <p id="modal-message" class="text-slate-600 mb-4"></p>
+            <input type="text" id="modal-input" class="hidden w-full border border-slate-300 rounded-md px-3 py-2 mb-6 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium" />
+            <div class="flex justify-end gap-3">
+                <button id="modal-cancel" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium transition-colors hidden">Cancel</button>
+                <button id="modal-confirm" class="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg font-medium transition-colors">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-h-screen p-4 md:p-8 print:p-0">
+        <div class="max-w-7xl mx-auto space-y-6 print:space-y-0">
+            
+            <!-- Header -->
+            <div class="flex flex-col xl:flex-row justify-between items-start xl:items-center bg-white p-6 rounded-xl shadow-sm border border-slate-200 print:hidden gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-900 flex items-center gap-2">
+                        <i class="ph-fill ph-calendar-blank text-indigo-600 text-3xl"></i>
+                        Master Class Program Template
+                    </h1>
+                    <p class="text-slate-500 mt-1">Grades 7 to 12 Schedule Manager with Conflict Detection</p>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                    <button id="btn-summaries" onclick="toggleSummaries()" class="px-4 py-2 border rounded-lg font-medium transition-colors text-sm flex items-center gap-2 shadow-sm bg-white text-slate-700 hover:bg-slate-50 border-slate-200">
+                        <i class="ph ph-users text-lg"></i> <span id="text-summaries">Teacher Summaries</span>
+                    </button>
+                    <button id="btn-settings" onclick="toggleSettings()" class="px-4 py-2 border rounded-lg font-medium transition-colors text-sm flex items-center gap-2 shadow-sm bg-white text-slate-700 hover:bg-slate-50 border-slate-200">
+                        <i class="ph ph-gear text-lg"></i> <span id="text-settings">Settings & Data</span>
+                    </button>
+                    <button onclick="loadDemoData()" class="px-4 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg font-medium transition-colors text-sm">
+                        Load Demo Data
+                    </button>
+                    <button onclick="clearData()" class="px-4 py-2 bg-red-50 text-red-700 hover:bg-red-100 rounded-lg font-medium transition-colors text-sm">
+                        Clear All
+                    </button>
+                </div>
+            </div>
+
+            <!-- Data & Export Toolbar -->
+            <div class="flex flex-wrap items-center gap-3 print:hidden bg-white p-3 rounded-lg border border-slate-200 shadow-sm">
+                <!-- Local Tablet Tools -->
+                <label class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 text-slate-700 rounded-md hover:bg-slate-200 text-sm font-medium transition-colors cursor-pointer">
+                    <i class="ph ph-upload-simple"></i> Local Import (CSV/JSON)
+                    <input type="file" accept=".json,application/json,.csv,text/csv" id="file-import" class="hidden" onchange="importBackup(event)" />
+                </label>
+                <button onclick="exportBackup()" class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 text-slate-700 rounded-md hover:bg-slate-200 text-sm font-medium transition-colors">
+                    <i class="ph ph-download-simple"></i> Local Backup (JSON)
+                </button>
+                <button onclick="exportToExcel()" class="flex items-center gap-2 px-3 py-1.5 bg-green-50 text-green-700 rounded-md hover:bg-green-100 text-sm font-medium transition-colors">
+                    <i class="ph ph-file-csv"></i> Export to Excel (CSV)
+                </button>
+
+                <!-- Print Control -->
+                <div class="flex items-center bg-slate-100 rounded-md transition-colors hover:bg-slate-200 ml-1">
+                    <select id="print-orientation" class="bg-transparent text-slate-700 pl-3 pr-2 py-1.5 text-sm font-medium border-none focus:ring-0 outline-none cursor-pointer" onchange="updatePrintOrientation()">
+                        <option value="landscape">Landscape</option>
+                        <option value="portrait">Portrait</option>
+                    </select>
+                    <div class="w-px h-5 bg-slate-300"></div>
+                    <button onclick="window.print()" class="flex items-center gap-2 px-3 py-1.5 text-slate-700 text-sm font-medium transition-colors rounded-r-md" title="Print Schedule">
+                        <i class="ph ph-printer text-lg"></i> Print
+                    </button>
+                </div>
+
+                <!-- Google Apps Script Tools (Visible ONLY when deployed on Google Apps Script) -->
+                <div id="gas-tools" class="hidden items-center gap-3 ml-auto border-l border-slate-200 pl-3">
+                    <button onclick="saveToDrive()" class="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm font-medium transition-colors">
+                        <i class="ph ph-cloud-arrow-up"></i> Save to Drive
+                    </button>
+                    <button onclick="loadFromDrive()" class="flex items-center gap-2 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-md hover:bg-blue-100 text-sm font-medium transition-colors">
+                        <i class="ph ph-cloud-arrow-down"></i> Load from Drive
+                    </button>
+                </div>
+            </div>
+
+            <!-- Editable Document Header (Used for screen viewing and print templating) -->
+            <div id="editable-header" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 mb-6 print:hidden">
+                <div class="flex justify-between items-start w-full max-w-4xl mx-auto">
+                    <!-- Left Logo -->
+                    <div class="w-28 h-28 flex flex-col items-center justify-center cursor-pointer relative group mt-4 shrink-0" onclick="document.getElementById('upload-left-logo').click()" title="Click to upload/change RP Seal">
+                        <div id="placeholder-left-logo" class="w-24 h-24 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center bg-slate-50 group-hover:bg-slate-100 transition-colors">
+                            <span class="text-[10px] leading-tight text-center text-slate-400 px-2 select-none">Click to add<br>RP Seal</span>
+                        </div>
+                        <img id="img-left-logo" class="hidden max-w-full max-h-full object-contain drop-shadow-sm">
+                        <input type="file" id="upload-left-logo" class="hidden" accept="image/*" onchange="handleLogoUpload(event, 'left')">
+                    </div>
+                    
+                    <!-- Center Text Editable with Floating Formatting Toolbar -->
+                    <div class="relative group flex-1 mx-4">
+                        <!-- Floating Format Toolbar -->
+                        <div class="absolute -top-12 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white shadow-xl rounded-lg p-1.5 flex items-center gap-1 z-50 transition-all opacity-0 pointer-events-none group-focus-within:opacity-100 group-focus-within:pointer-events-auto hover:opacity-100 hover:pointer-events-auto print:hidden whitespace-nowrap">
+                            <span class="text-[10px] uppercase tracking-wider text-slate-400 px-1 select-none">Font</span>
+                            <button onmousedown="event.preventDefault(); formatText('fontName', 'Arial')" class="px-2 py-1 rounded hover:bg-slate-600 text-xs transition-colors" style="font-family: Arial;">Arial</button>
+                            <button onmousedown="event.preventDefault(); formatText('fontName', 'Arial Black')" class="px-2 py-1 rounded hover:bg-slate-600 text-xs font-black transition-colors" style="font-family: 'Arial Black';">Arial Black</button>
+                            
+                            <div class="w-px h-4 bg-slate-600 mx-1"></div>
+                            
+                            <span class="text-[10px] uppercase tracking-wider text-slate-400 px-1 select-none">Size</span>
+                            <button onmousedown="event.preventDefault(); formatText('fontSize', '1')" class="px-2 py-1 rounded hover:bg-slate-600 text-xs transition-colors" title="Small">SM</button>
+                            <button onmousedown="event.preventDefault(); formatText('fontSize', '3')" class="px-2 py-1 rounded hover:bg-slate-600 text-xs transition-colors" title="Normal">MD</button>
+                            <button onmousedown="event.preventDefault(); formatText('fontSize', '5')" class="px-2 py-1 rounded hover:bg-slate-600 text-xs transition-colors" title="Large">LG</button>
+                            <button onmousedown="event.preventDefault(); formatText('fontSize', '7')" class="px-2 py-1 rounded hover:bg-slate-600 text-xs transition-colors" title="Extra Large">XL</button>
+
+                            <div class="w-px h-4 bg-slate-600 mx-1"></div>
+                            
+                            <button onmousedown="event.preventDefault(); formatText('bold')" class="px-2 py-1 rounded hover:bg-slate-600 font-bold transition-colors" title="Bold">B</button>
+                            <button onmousedown="event.preventDefault(); formatText('italic')" class="px-2 py-1 rounded hover:bg-slate-600 italic font-serif transition-colors" title="Italic">I</button>
+
+                            <div class="w-px h-4 bg-slate-600 mx-1"></div>
+                            
+                            <button onmousedown="event.preventDefault(); deleteCurrentLine()" class="px-2 py-1 rounded hover:bg-red-500 hover:text-white text-red-400 transition-colors" title="Delete Current Line">
+                                <i class="ph-fill ph-trash"></i>
+                            </button>
+                        </div>
+
+                        <!-- Editable Content -->
+                        <div id="header-text-content" contenteditable="true" class="text-center outline-none focus:bg-indigo-50/50 p-4 rounded-xl transition-colors border border-transparent focus:border-indigo-200" onblur="saveHeaderText()" style="font-family: Arial;">
+                            <div class="text-sm">REPUBLIC OF THE PHILIPPINES</div>
+                            <div class="font-bold text-lg">DEPARTMENT OF EDUCATION</div>
+                            <div class="text-sm border-b border-dashed border-slate-300 pb-1 mb-1 inline-block min-w-[200px]">Region...</div><br>
+                            <div class="text-sm border-b border-dashed border-slate-300 pb-1 mb-2 inline-block min-w-[200px]">Division...</div>
+                            <div class="font-bold text-xl text-slate-600 mt-2">NAME OF SCHOOL</div>
+                            <div class="text-xs text-slate-500 mb-1">School ID: 000000 | District</div>
+                            <div class="text-xs text-slate-500">Editable Line 1...</div>
+                            <div class="text-xs text-slate-500">Editable Line 2...</div>
+                            <div class="text-xs text-slate-500">Editable Line 3...</div>
+                            <div class="text-xs text-slate-500">Editable Line 4...</div>
+                            <div class="text-xs text-slate-500">Editable Line 5...</div>
+                        </div>
+                    </div>
+
+                    <!-- Right Logo -->
+                    <div class="w-28 h-28 flex flex-col items-center justify-center cursor-pointer relative group mt-4 shrink-0" onclick="document.getElementById('upload-right-logo').click()" title="Click to upload/change DepEd Logo">
+                        <div id="placeholder-right-logo" class="w-24 h-24 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center bg-slate-50 group-hover:bg-slate-100 transition-colors">
+                            <span class="text-[10px] leading-tight text-center text-slate-400 px-2 select-none">Click to add<br>DepEd Logo</span>
+                        </div>
+                        <img id="img-right-logo" class="hidden max-w-full max-h-full object-contain drop-shadow-sm">
+                        <input type="file" id="upload-right-logo" class="hidden" accept="image/*" onchange="handleLogoUpload(event, 'right')">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Teacher Summaries Panel -->
+            <div id="panel-summaries" class="hidden print:block">
+                <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm print:hidden mb-6">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <h3 class="font-bold text-slate-800 flex items-center gap-2 text-lg">
+                            <i class="ph-fill ph-users text-indigo-500 text-2xl"></i>
+                            Teacher Schedules Summary
+                        </h3>
+                        <div class="flex gap-3">
+                            <button id="btn-copy-summary" onclick="copyTeacherSummary()" class="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-slate-100 text-slate-700 hover:bg-slate-200">
+                                <i id="icon-copy" class="ph ph-copy"></i>
+                                <span id="text-copy">Copy Summaries to Document</span>
+                            </button>
+                            <button onclick="exportTeacherSummary()" class="flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-700 rounded-lg text-sm font-medium hover:bg-indigo-100 transition-colors">
+                                <i class="ph ph-download-simple"></i> Export All Summaries to Excel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- The grid that holds all printed and on-screen teacher summaries -->
+                <div id="summaries-grid" class="flex flex-col gap-8 pb-8 print:gap-0 print:pb-0 print:overflow-visible">
+                    <!-- Summaries generated by JS -->
+                </div>
+            </div>
+
+            <!-- Settings Panel -->
+            <div id="panel-settings" class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm gap-8 print:hidden hidden grid-cols-1 lg:grid-cols-2">
+                <!-- Manage Sections -->
+                <div class="flex-1 space-y-4">
+                    <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                        <i class="ph-fill ph-chalkboard text-indigo-500 text-xl"></i> Manage Sections
+                    </h3>
+                    <div class="flex gap-2 items-start">
+                        <textarea id="input-new-section" rows="2" placeholder="e.g. Grade 7A, Grade 7B&#10;(comma or line-separated)" class="flex-1 border border-slate-200 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y min-h-[42px]" onkeydown="if(event.key==='Enter' && !event.shiftKey) { event.preventDefault(); addSection(); }"></textarea>
+                        <button onclick="addSection()" class="bg-indigo-600 text-white p-2 rounded-md hover:bg-indigo-700 transition-colors h-[42px] w-[42px] flex items-center justify-center shrink-0" title="Add Section">
+                            <i class="ph ph-plus"></i>
+                        </button>
+                    </div>
+                    <div id="sections-list" class="max-h-[300px] overflow-y-auto border border-slate-100 rounded-md p-2 space-y-2 bg-slate-50"></div>
+                </div>
+
+                <!-- Manage Time Slots -->
+                <div class="flex-1 space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                            <i class="ph-fill ph-clock text-indigo-500 text-xl"></i> Manage Time Slots
+                        </h3>
+                        <div class="flex gap-2">
+                            <button onclick="addSlot('class')" class="text-xs bg-indigo-50 text-indigo-700 px-2 py-1 rounded hover:bg-indigo-100 font-medium">+ Class</button>
+                            <button onclick="addSlot('break')" class="text-xs bg-amber-50 text-amber-700 px-2 py-1 rounded hover:bg-amber-100 font-medium">+ Break</button>
+                        </div>
+                    </div>
+                    <div id="slots-list" class="max-h-[300px] overflow-y-auto border border-slate-100 rounded-md p-2 space-y-2 bg-slate-50"></div>
+                </div>
+
+                <!-- Manage Teachers -->
+                <div class="flex-1 space-y-4">
+                    <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                        <i class="ph-fill ph-user text-indigo-500 text-xl"></i> Manage Teachers
+                    </h3>
+                    <div class="flex gap-2 items-start">
+                        <textarea id="input-new-teacher" rows="2" placeholder="e.g. Mr. Smith, Mrs. Davis&#10;(comma or line-separated)" class="flex-1 border border-slate-200 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y min-h-[42px]" onkeydown="if(event.key==='Enter' && !event.shiftKey) { event.preventDefault(); addTeacher(); }"></textarea>
+                        <button onclick="addTeacher()" class="bg-indigo-600 text-white p-2 rounded-md hover:bg-indigo-700 transition-colors h-[42px] w-[42px] flex items-center justify-center shrink-0" title="Add Teacher">
+                            <i class="ph ph-plus"></i>
+                        </button>
+                    </div>
+                    <div id="teachers-list" class="max-h-[300px] overflow-y-auto border border-slate-100 rounded-md p-2 space-y-1 bg-slate-50"></div>
+                </div>
+
+                <!-- Manage Subjects -->
+                <div class="flex-1 space-y-4">
+                    <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                        <i class="ph-fill ph-books text-indigo-500 text-xl"></i> Manage Subjects
+                    </h3>
+                    <div class="flex gap-2 items-start">
+                        <textarea id="input-new-subject" rows="2" placeholder="e.g. Math, Science&#10;(comma or line-separated)" class="flex-1 border border-slate-200 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y min-h-[42px]" onkeydown="if(event.key==='Enter' && !event.shiftKey) { event.preventDefault(); addSubject(); }"></textarea>
+                        <button onclick="addSubject()" class="bg-indigo-600 text-white p-2 rounded-md hover:bg-indigo-700 transition-colors h-[42px] w-[42px] flex items-center justify-center shrink-0" title="Add Subject">
+                            <i class="ph ph-plus"></i>
+                        </button>
+                    </div>
+                    <div id="subjects-list" class="max-h-[300px] overflow-y-auto border border-slate-100 rounded-md p-2 space-y-1 bg-slate-50"></div>
+                </div>
+            </div>
+
+            <!-- Conflicts Dashboard -->
+            <div id="conflicts-dashboard" class="hidden bg-red-50 border border-red-200 rounded-xl p-6 shadow-sm print:hidden">
+                <h2 id="conflicts-title" class="text-red-800 font-bold flex items-center gap-2 text-lg mb-4">
+                    <i class="ph-fill ph-warning-circle text-xl"></i>
+                    Scheduling Conflicts Detected
+                </h2>
+                <ul id="conflicts-list" class="space-y-2"></ul>
+            </div>
+            
+            <div id="success-dashboard" class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 shadow-sm flex items-center gap-3 text-emerald-800 print:hidden">
+                <i class="ph-fill ph-check-circle text-emerald-600 text-xl"></i>
+                <span class="font-medium">Schedule looks good! No teacher conflicts detected.</span>
+            </div>
+
+            <!-- MAIN SCHEDULE GRID WRAPPER -->
+            <div id="main-schedule-container" class="print:block">
+                <!-- Section Navigation (Screen Only) -->
+                <div id="section-tabs" class="flex flex-wrap gap-2 pb-2 print:hidden">
+                    <!-- Tabs generated by JS -->
+                </div>
+
+                <!-- Interactive Schedule Grid (Screen Only) -->
+                <div id="interactive-schedule-wrapper" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden print:hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse min-w-[1200px]">
+                            <thead>
+                                <tr id="schedule-thead"></tr>
+                            </thead>
+                            <tbody id="schedule-tbody"></tbody>
+                        </table>
+                    </div>
+                    <div class="text-center text-slate-400 text-sm py-4 bg-slate-50 border-t border-slate-200">
+                        <p>Type to search. Use <strong>Tab</strong>, <strong>Arrow Keys</strong>, or <strong>Enter</strong> to quickly navigate between cells.</p>
+                    </div>
+                </div>
+
+                <!-- ALL Sections Layout (Print Only) -->
+                <div id="print-all-sections" class="hidden print:block print:w-full">
+                    <!-- Generated by JS to print every section one per page -->
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTS ---
+        const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+        
+        const INITIAL_SUBJECTS = ['Mathematics', 'Science', 'English', 'History', 'Physical Education', 'Art', 'Music', 'Physics', 'Chemistry', 'Biology', 'Computer Science'];
+        const INITIAL_TEACHERS = ['Mr. Smith', 'Mrs. Davis', 'Mr. Johnson', 'Ms. Wilson', 'Dr. Brown', 'Prof. Miller', 'Mrs. Taylor', 'Mr. Anderson'];
+        const INITIAL_SECTIONS = [
+            { id: 'g7a', label: 'Grade 7 - A' }, { id: 'g7b', label: 'Grade 7 - B' },
+            { id: 'g8a', label: 'Grade 8 - A' }, { id: 'g8b', label: 'Grade 8 - B' },
+            { id: 'g9a', label: 'Grade 9 - A' }, { id: 'g9b', label: 'Grade 9 - B' },
+            { id: 'g10a', label: 'Grade 10 - A' }, { id: 'g10b', label: 'Grade 10 - B' },
+            { id: 'g11', label: 'Grade 11' }, { id: 'g12', label: 'Grade 12' }
+        ];
+        const INITIAL_SLOTS = [
+            { id: 's1', time: '08:00 AM - 09:00 AM', type: 'class' },
+            { id: 's2', time: '09:00 AM - 10:00 AM', type: 'class' },
+            { id: 's3', time: '10:00 AM - 10:30 AM', type: 'break', label: 'Morning Break' },
+            { id: 's4', time: '10:30 AM - 11:30 AM', type: 'class' },
+            { id: 's5', time: '11:30 AM - 12:30 PM', type: 'class' },
+            { id: 's6', time: '12:30 PM - 01:30 PM', type: 'break', label: 'Lunch Break' },
+            { id: 's7', time: '01:30 PM - 02:30 PM', type: 'class' },
+            { id: 's8', time: '02:30 PM - 03:30 PM', type: 'class' }
+        ];
+
+        // --- STATE ---
+        let scheduleData = {};
+        let teachers = [...INITIAL_TEACHERS];
+        let subjects = [...INITIAL_SUBJECTS];
+        let slots = [...INITIAL_SLOTS];
+        let sections = [...INITIAL_SECTIONS];
+        
+        // Editable Document Header State
+        let leftLogoData = null;
+        let rightLogoData = null;
+        let headerTextContentHtml = document.getElementById('header-text-content').innerHTML;
+
+        let activeSection = sections.length > 0 ? sections[0].id : null;
+        let isSettingsOpen = false;
+        let isSummaryOpen = false;
+        
+        // Computed State
+        let conflicts = [];
+        let activeConflictCells = new Set();
+        let teacherSummaries = {};
+
+        // --- INITIALIZATION ---
+        function init() {
+            renderDataLists();
+            renderHeaders();
+            updateAll();
+            updatePrintOrientation();
+
+            if (typeof google !== 'undefined' && google.script) {
+                const gasTools = document.getElementById('gas-tools');
+                if (gasTools) {
+                    gasTools.classList.remove('hidden');
+                    gasTools.classList.add('flex');
+                }
+            }
+        }
+
+        // --- HEADER LOGIC ---
+        function formatText(command, value = null) {
+            document.execCommand(command, false, value);
+            saveHeaderText();
+        }
+
+        function deleteCurrentLine() {
+            const selection = window.getSelection();
+            if (selection.rangeCount > 0) {
+                let node = selection.focusNode;
+                if (!node) return;
+                
+                // If it's a text node, grab its parent element
+                if (node.nodeType === 3) node = node.parentNode;
+                
+                const editor = document.getElementById('header-text-content');
+                if (!editor.contains(node)) return;
+
+                // Traverse up until we hit the direct child of the editor (the line div)
+                while (node && node.parentNode && node.parentNode !== editor) {
+                    node = node.parentNode;
+                }
+                
+                // Remove the node if it's inside the editor
+                if (node && node !== editor) {
+                    node.remove();
+                    saveHeaderText();
+                } else if (node === editor) {
+                    // Fallback if the editor itself was somehow selected entirely
+                    editor.innerHTML = '';
+                    saveHeaderText();
+                }
+            }
+        }
+
+        function handleLogoUpload(event, side) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const base64Str = e.target.result;
+                if (side === 'left') {
+                    leftLogoData = base64Str;
+                    document.getElementById('img-left-logo').src = base64Str;
+                    document.getElementById('img-left-logo').classList.remove('hidden');
+                    document.getElementById('placeholder-left-logo').classList.add('hidden');
+                } else {
+                    rightLogoData = base64Str;
+                    document.getElementById('img-right-logo').src = base64Str;
+                    document.getElementById('img-right-logo').classList.remove('hidden');
+                    document.getElementById('placeholder-right-logo').classList.add('hidden');
+                }
+                updateAll(); // Update print views to reflect new logos
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function saveHeaderText() {
+            headerTextContentHtml = document.getElementById('header-text-content').innerHTML;
+            updateAll(); // Refresh print views with new text
+        }
+
+        function restoreHeaderUI() {
+            document.getElementById('header-text-content').innerHTML = headerTextContentHtml;
+            if (leftLogoData) {
+                document.getElementById('img-left-logo').src = leftLogoData;
+                document.getElementById('img-left-logo').classList.remove('hidden');
+                document.getElementById('placeholder-left-logo').classList.add('hidden');
+            }
+            if (rightLogoData) {
+                document.getElementById('img-right-logo').src = rightLogoData;
+                document.getElementById('img-right-logo').classList.remove('hidden');
+                document.getElementById('placeholder-right-logo').classList.add('hidden');
+            }
+        }
+
+        function generatePrintHeader(reportType, subtitle) {
+            const leftImg = leftLogoData 
+                ? `<div class="w-28 h-28 flex items-center justify-center"><img src="${leftLogoData}" class="max-w-full max-h-full object-contain"></div>` 
+                : `<div class="w-28 h-28 flex items-center justify-center"><div class="w-24 h-24 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center text-[10px] text-slate-400 text-center p-2">No RP Seal</div></div>`;
+            const rightImg = rightLogoData 
+                ? `<div class="w-28 h-28 flex items-center justify-center"><img src="${rightLogoData}" class="max-w-full max-h-full object-contain"></div>` 
+                : `<div class="w-28 h-28 flex items-center justify-center"><div class="w-24 h-24 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center text-[10px] text-slate-400 text-center p-2">No DepEd Logo</div></div>`;
+            
+            return `
+                <div class="flex justify-between items-start w-full mb-8 pt-4">
+                    ${leftImg}
+                    <div class="text-center flex-1 mx-4 font-sans">
+                        ${headerTextContentHtml}
+                        <h2 class="text-2xl font-bold text-slate-900 mt-4">${reportType}</h2>
+                        <p class="text-lg text-slate-600 font-semibold">${subtitle}</p>
+                    </div>
+                    ${rightImg}
+                </div>
+            `;
+        }
+
+        function updateAll() {
+            // Preserve focus
+            const activeEl = document.activeElement;
+            let focusData = null;
+            if (activeEl && activeEl.classList.contains('grid-input')) {
+                focusData = {
+                    row: activeEl.getAttribute('data-row'),
+                    col: activeEl.getAttribute('data-col'),
+                    field: activeEl.getAttribute('data-field'),
+                    selectionStart: activeEl.selectionStart,
+                    selectionEnd: activeEl.selectionEnd
+                };
+            }
+
+            renderDataLists();
+            computeData();
+            renderTabs();
+            renderGrid();
+            renderConflicts();
+            renderSettingsPanel();
+            renderSummariesPanel();
+
+            if (focusData) {
+                const el = document.querySelector(`.grid-input[data-row="${focusData.row}"][data-col="${focusData.col}"][data-field="${focusData.field}"]`);
+                if (el) {
+                    el.focus();
+                    try { el.setSelectionRange(focusData.selectionStart, focusData.selectionEnd); } catch(e) {}
+                }
+            }
+        }
+
+        // --- COMPUTED LOGIC ---
+        function renderDataLists() {
+            document.getElementById('datalist-subjects').innerHTML = subjects.map(s => `<option value="${s}">`).join('');
+            document.getElementById('datalist-teachers').innerHTML = teachers.map(t => `<option value="${t}">`).join('');
+        }
+
+        function computeData() {
+            conflicts = [];
+            activeConflictCells.clear();
+            teacherSummaries = {};
+
+            teachers.forEach(t => teacherSummaries[t] = []);
+
+            DAYS.forEach(day => {
+                slots.forEach(slot => {
+                    if (slot.type === 'break') return;
+
+                    let teacherCounts = {};
+                    let teacherSectionsMap = {};
+
+                    sections.forEach(section => {
+                        const cell = scheduleData[day]?.[slot.id]?.[section.id];
+                        if (cell && cell.teacher) {
+                            const tName = cell.teacher.trim();
+                            if (tName) {
+                                let actualTeacherKey = tName;
+                                for (let existing of Object.keys(teacherSummaries)) {
+                                    if (existing.toLowerCase() === tName.toLowerCase()) {
+                                        actualTeacherKey = existing;
+                                        break;
+                                    }
+                                }
+                                
+                                if (!teacherSummaries[actualTeacherKey]) teacherSummaries[actualTeacherKey] = [];
+                                teacherSummaries[actualTeacherKey].push({
+                                    day, time: slot.time, section: section.label, subject: cell.subject || 'No Subject'
+                                });
+                            }
+                        }
+
+                        const teacher = cell?.teacher;
+                        const normalizedTeacher = teacher?.trim().toLowerCase();
+                        if (normalizedTeacher) {
+                            if (!teacherCounts[normalizedTeacher]) {
+                                teacherCounts[normalizedTeacher] = 0;
+                                teacherSectionsMap[normalizedTeacher] = [];
+                            }
+                            teacherCounts[normalizedTeacher]++;
+                            teacherSectionsMap[normalizedTeacher].push(section);
+                        }
+                    });
+
+                    Object.keys(teacherCounts).forEach(tName => {
+                        if (teacherCounts[tName] > 1) {
+                            const displayTeacherName = scheduleData[day][slot.id][teacherSectionsMap[tName][0].id].teacher.trim();
+                            const sectionLabels = teacherSectionsMap[tName].map(s => s.label).join(', ');
+                            
+                            conflicts.push({
+                                message: `${displayTeacherName} is double-booked on ${day} at ${slot.time} (${sectionLabels})`,
+                                day: day
+                            });
+
+                            teacherSectionsMap[tName].forEach(section => {
+                                activeConflictCells.add(`${day}-${slot.id}-${section.id}`);
+                            });
+                        }
+                    });
+                });
+            });
+        }
+
+        // --- UI RENDERERS ---
+        function renderHeaders() {
+            let tr = `<th class="bg-slate-100 p-4 border-b border-slate-200 w-48 font-semibold text-slate-700 sticky left-0 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">Time / Day</th>`;
+            DAYS.forEach(day => {
+                tr += `<th class="bg-slate-100 p-4 border-b border-l border-slate-200 font-semibold text-slate-700 text-center min-w-[200px]">${day}</th>`;
+            });
+            document.getElementById('schedule-thead').innerHTML = tr;
+        }
+
+        function renderTabs() {
+            let html = '';
+            sections.forEach(section => {
+                const hasConflict = Array.from(activeConflictCells).some(cell => cell.endsWith(`-${section.id}`));
+                const isActive = activeSection === section.id;
+                const classes = isActive 
+                    ? 'bg-indigo-600 text-white shadow-md' 
+                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200';
+                
+                html += `
+                    <button onclick="setActiveSection('${section.id}')" class="px-4 py-3 rounded-lg font-semibold whitespace-nowrap transition-all flex items-center gap-2 ${classes}">
+                        ${section.label}
+                        ${hasConflict ? `<span class="w-2 h-2 bg-red-400 rounded-full animate-pulse"></span>` : ''}
+                    </button>
+                `;
+            });
+            document.getElementById('section-tabs').innerHTML = html;
+        }
+
+        function renderGrid() {
+            if (!activeSection) {
+                document.getElementById('schedule-tbody').innerHTML = `<tr><td colspan="${DAYS.length + 1}" class="p-8 text-center text-slate-500 font-medium bg-slate-50">No sections available. Please add a section in the Settings panel.</td></tr>`;
+                document.getElementById('print-all-sections').innerHTML = '';
+                return;
+            }
+
+            // 1. Render Interactive Grid for Screen
+            let html = '';
+            let classRowIndex = 0;
+
+            slots.forEach((slot) => {
+                if (slot.type === 'break') {
+                    html += `
+                        <tr class="bg-slate-50">
+                            <td class="p-4 border-b border-slate-200 font-medium text-slate-500 sticky left-0 bg-slate-50 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] z-10">
+                                <div class="flex items-center gap-2"><i class="ph ph-clock text-slate-400"></i> ${slot.time}</div>
+                            </td>
+                            <td colspan="${DAYS.length}" class="p-4 border-b border-l border-slate-200 text-center text-slate-400 font-medium tracking-widest uppercase bg-[repeating-linear-gradient(45deg,transparent,transparent_10px,#f1f5f9_10px,#f1f5f9_20px)]">
+                                ${slot.label || ''}
+                            </td>
+                        </tr>
+                    `;
+                } else {
+                    let row = `<tr class="hover:bg-slate-50/50 transition-colors">`;
+                    row += `
+                        <td class="p-4 border-b border-slate-200 text-sm font-medium text-slate-700 sticky left-0 bg-white shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] z-10 align-top">
+                            <div class="flex items-center gap-2 mt-2"><i class="ph ph-clock text-indigo-400"></i> ${slot.time}</div>
+                        </td>
+                    `;
+                    
+                    DAYS.forEach((day, colIndex) => {
+                        const cellId = `${day}-${slot.id}-${activeSection}`;
+                        const isConflict = activeConflictCells.has(cellId);
+                        const cellData = scheduleData[day]?.[slot.id]?.[activeSection] || { subject: '', teacher: '' };
+                        
+                        const tdClass = `p-3 border-b border-l border-slate-200 align-top transition-colors ${isConflict ? 'bg-red-50/80' : ''}`;
+                        const iconClass = isConflict ? 'text-red-400' : 'text-slate-400';
+                        
+                        const subjectVal = cellData.subject ? cellData.subject.replace(/"/g, '&quot;') : '';
+                        const teacherVal = cellData.teacher ? cellData.teacher.replace(/"/g, '&quot;') : '';
+
+                        const subjectInputClass = `grid-input w-full pl-7 pr-2 py-1.5 text-xs rounded-md border focus:outline-none focus:ring-2 focus:ring-opacity-50 transition-shadow text-ellipsis overflow-hidden font-bold text-slate-900 ${isConflict ? 'border-red-300 focus:border-red-500 focus:ring-red-500 bg-white text-red-900' : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-500 bg-white'}`;
+                        const teacherInputClass = `grid-input w-full pl-7 pr-2 py-1.5 text-xs rounded-md border focus:outline-none focus:ring-2 focus:ring-opacity-50 transition-shadow text-ellipsis overflow-hidden font-bold text-slate-900 ${isConflict ? 'border-red-400 focus:border-red-500 focus:ring-red-500 bg-red-100 text-red-900' : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-500 bg-slate-100 hover:bg-white focus:bg-white'}`;
+
+                        row += `
+                            <td class="${tdClass}">
+                                <div class="space-y-1.5">
+                                    <div class="relative group">
+                                        <i class="ph ph-book-open absolute left-2 top-2 text-sm ${iconClass}"></i>
+                                        <input type="text" list="datalist-subjects" data-row="${classRowIndex}" data-col="${colIndex}" data-field="subject" title="${subjectVal || 'Subject'}" placeholder="Subject..." onchange="handleCellChange('${day}', '${slot.id}', '${activeSection}', 'subject', this.value)" class="${subjectInputClass}" value="${subjectVal}">
+                                    </div>
+                                    <div class="relative group">
+                                        <i class="ph ph-user absolute left-2 top-2 text-sm ${iconClass}"></i>
+                                        <input type="text" list="datalist-teachers" data-row="${classRowIndex}" data-col="${colIndex}" data-field="teacher" title="${teacherVal || 'Teacher'}" placeholder="Teacher..." onchange="handleCellChange('${day}', '${slot.id}', '${activeSection}', 'teacher', this.value)" class="${teacherInputClass}" value="${teacherVal}">
+                                    </div>
+                                </div>
+                            </td>
+                        `;
+                    });
+                    row += `</tr>`;
+                    html += row;
+                    classRowIndex++; 
+                }
+            });
+            document.getElementById('schedule-tbody').innerHTML = html;
+
+            // 2. Render Static Print-All Grid for Printer (One Section per Page)
+            let printHtml = '';
+            sections.forEach((sec) => {
+                printHtml += `
+                    <div class="print-page-break w-full">
+                        
+                        <!-- Print Heading -->
+                        ${generatePrintHeader('CLASS SCHEDULE', sec.label)}
+
+                        <table class="w-full text-left border-collapse min-w-full">
+                            <thead>
+                                <tr>
+                                    <th class="bg-slate-100 p-3 border border-slate-400 font-semibold text-slate-700 w-40 text-sm">Time / Day</th>
+                                    ${DAYS.map(d => `<th class="bg-slate-100 p-3 border border-slate-400 font-semibold text-slate-700 text-center text-sm">${d}</th>`).join('')}
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+
+                slots.forEach((slot) => {
+                    if (slot.type === 'break') {
+                        printHtml += `
+                            <tr>
+                                <td class="p-3 border border-slate-400 font-medium text-slate-500 text-xs">
+                                    <div class="flex items-center gap-2"><i class="ph ph-clock"></i> ${slot.time}</div>
+                                </td>
+                                <td colspan="${DAYS.length}" class="p-3 border border-slate-400 text-center text-slate-500 text-xs font-medium tracking-widest uppercase bg-slate-50">
+                                    ${slot.label || ''}
+                                </td>
+                            </tr>
+                        `;
+                    } else {
+                        printHtml += `<tr>
+                            <td class="p-3 border border-slate-400 text-xs font-medium text-slate-700 align-top">
+                                <div class="flex items-center gap-2 mt-1">${slot.time}</div>
+                            </td>`;
+                        
+                        DAYS.forEach(day => {
+                            const cellId = `${day}-${slot.id}-${sec.id}`;
+                            const isConflict = activeConflictCells.has(cellId);
+                            const cellData = scheduleData[day]?.[slot.id]?.[sec.id] || { subject: '', teacher: '' };
+                            
+                            let tdClass = "p-3 border border-slate-400 align-top text-center";
+                            if (isConflict) tdClass += " bg-red-50";
+
+                            const subjectVal = cellData.subject || '-';
+                            const teacherVal = cellData.teacher || '-';
+
+                            printHtml += `
+                                <td class="${tdClass}">
+                                    <div class="font-bold text-slate-900 text-sm">${subjectVal}</div>
+                                    <div class="text-slate-700 text-xs mt-1 font-semibold">${teacherVal}</div>
+                                </td>
+                            `;
+                        });
+                        printHtml += `</tr>`;
+                    }
+                });
+
+                printHtml += `</tbody></table></div>`;
+            });
+            document.getElementById('print-all-sections').innerHTML = printHtml;
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (!e.target.classList.contains('grid-input')) return;
+            if (e.key === 'Tab') return; 
+            
+            const row = parseInt(e.target.getAttribute('data-row'));
+            const col = parseInt(e.target.getAttribute('data-col'));
+            const field = e.target.getAttribute('data-field');
+            
+            let nextRow = row;
+            let nextCol = col;
+            let nextField = field;
+            let shouldMove = false;
+
+            const valLen = e.target.value.length;
+            const isAtStart = e.target.selectionStart === 0 && e.target.selectionEnd === 0;
+            const isAtEnd = e.target.selectionStart === valLen && e.target.selectionEnd === valLen;
+            const isFullySelected = e.target.selectionStart === 0 && e.target.selectionEnd === valLen;
+
+            switch(e.key) {
+                case 'ArrowRight':
+                    if (isAtEnd || isFullySelected) { nextCol = col + 1; shouldMove = true; }
+                    break;
+                case 'ArrowLeft':
+                    if (isAtStart || isFullySelected) { nextCol = col - 1; shouldMove = true; }
+                    break;
+                case 'ArrowDown':
+                    if (e.altKey) return; 
+                    if (field === 'subject') { nextField = 'teacher'; } else { nextField = 'subject'; nextRow = row + 1; }
+                    shouldMove = true;
+                    break;
+                case 'ArrowUp':
+                    if (e.altKey) return; 
+                    if (field === 'teacher') { nextField = 'subject'; } else { nextField = 'teacher'; nextRow = row - 1; }
+                    shouldMove = true;
+                    break;
+                case 'Enter':
+                    if (e.shiftKey) { if (field === 'teacher') { nextField = 'subject'; } else { nextField = 'teacher'; nextRow = row - 1; } } 
+                    else { if (field === 'subject') { nextField = 'teacher'; } else { nextField = 'subject'; nextRow = row + 1; } }
+                    shouldMove = true;
+                    e.target.blur(); 
+                    break;
+            }
+
+            if (shouldMove) {
+                e.preventDefault();
+                setTimeout(() => {
+                    const nextEl = document.querySelector(`.grid-input[data-row="${nextRow}"][data-col="${nextCol}"][data-field="${nextField}"]`);
+                    if (nextEl) { nextEl.focus(); nextEl.select(); }
+                }, 0);
+            }
+        });
+
+        function renderConflicts() {
+            const conflictsDiv = document.getElementById('conflicts-dashboard');
+            const successDiv = document.getElementById('success-dashboard');
+            const list = document.getElementById('conflicts-list');
+            const title = document.getElementById('conflicts-title');
+
+            if (conflicts.length > 0) {
+                conflictsDiv.classList.remove('hidden');
+                successDiv.classList.add('hidden');
+                title.innerHTML = `<i class="ph-fill ph-warning-circle text-xl"></i> Scheduling Conflicts Detected (${conflicts.length})`;
+                
+                list.innerHTML = conflicts.map(c => `
+                    <li class="flex items-start gap-2 text-red-700 bg-white p-3 rounded-md shadow-sm border border-red-100">
+                        <div class="mt-1.5 w-2 h-2 rounded-full bg-red-500 flex-shrink-0"></div>
+                        <span>${c.message}</span>
+                    </li>
+                `).join('');
+            } else {
+                conflictsDiv.classList.add('hidden');
+                successDiv.classList.remove('hidden');
+            }
+        }
+
+        function renderSettingsPanel() {
+            let secHtml = sections.length === 0 ? `<p class="text-sm text-slate-500 p-2 text-center">No sections added.</p>` : '';
+            sections.forEach(sec => {
+                secHtml += `
+                    <div class="flex gap-2 items-center bg-white p-2 rounded border border-slate-100">
+                        <input type="text" value="${sec.label}" onchange="updateSectionLabel('${sec.id}', this.value)" class="flex-1 border border-slate-200 rounded px-2 py-1 text-sm focus:outline-none focus:border-indigo-500" placeholder="Section Name" />
+                        <button onclick="removeSection('${sec.id}')" class="text-slate-400 hover:text-red-500 transition-colors p-1" title="Remove Section"><i class="ph ph-x"></i></button>
+                    </div>`;
+            });
+            document.getElementById('sections-list').innerHTML = secHtml;
+
+            let subHtml = subjects.length === 0 ? `<p class="text-sm text-slate-500 p-2 text-center">No subjects added.</p>` : '';
+            subjects.forEach(sub => {
+                subHtml += `
+                    <div class="flex justify-between items-center bg-white px-3 py-2 rounded border border-slate-100 text-sm">
+                        <span>${sub}</span>
+                        <button onclick="removeSubject('${sub}')" class="text-slate-400 hover:text-red-500 transition-colors" title="Remove"><i class="ph ph-trash"></i></button>
+                    </div>`;
+            });
+            document.getElementById('subjects-list').innerHTML = subHtml;
+
+            let tHtml = teachers.length === 0 ? `<p class="text-sm text-slate-500 p-2 text-center">No teachers added.</p>` : '';
+            teachers.forEach(t => {
+                tHtml += `
+                    <div class="flex justify-between items-center bg-white px-3 py-2 rounded border border-slate-100 text-sm">
+                        <span>${t}</span>
+                        <button onclick="removeTeacher('${t}')" class="text-slate-400 hover:text-red-500 transition-colors" title="Remove"><i class="ph ph-trash"></i></button>
+                    </div>`;
+            });
+            document.getElementById('teachers-list').innerHTML = tHtml;
+
+            let sHtml = slots.length === 0 ? `<p class="text-sm text-slate-500 p-2 text-center">No slots added.</p>` : '';
+            slots.forEach((s, idx) => {
+                sHtml += `
+                    <div class="flex gap-2 items-start bg-white p-2 rounded border border-slate-100">
+                        <div class="font-mono text-xs text-slate-400 pt-2 w-4 text-center">${idx + 1}</div>
+                        <div class="flex-1 space-y-2">
+                            <div class="flex gap-2">
+                                <input type="text" value="${s.time}" onchange="updateSlotTime('${s.id}', this.value)" class="flex-1 border border-slate-200 rounded px-2 py-1 text-sm focus:outline-none focus:border-indigo-500" placeholder="e.g. 08:00 AM - 09:00 AM" />
+                                <button onclick="removeSlot('${s.id}')" class="text-slate-400 hover:text-red-500 transition-colors p-1" title="Remove Slot"><i class="ph ph-x"></i></button>
+                            </div>
+                            ${s.type === 'break' ? `<input type="text" value="${s.label || ''}" onchange="updateSlotLabel('${s.id}', this.value)" class="w-full border border-amber-200 bg-amber-50 rounded px-2 py-1 text-sm focus:outline-none focus:border-amber-500 text-amber-800 placeholder-amber-300" placeholder="Break Label (e.g. Lunch)" />` : ''}
+                        </div>
+                    </div>`;
+            });
+            document.getElementById('slots-list').innerHTML = sHtml;
+        }
+
+        function renderSummariesPanel() {
+            let html = '';
+            const activeTeachers = Object.keys(teacherSummaries).sort();
+            
+            if (activeTeachers.length === 0) {
+                document.getElementById('summaries-grid').innerHTML = '<p class="text-slate-500">No teachers found.</p>';
+                return;
+            }
+
+            activeTeachers.forEach(teacher => {
+                const classes = teacherSummaries[teacher];
+                
+                html += `
+                    <div class="print-page-break bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm print:shadow-none print:border-none print:rounded-none">
+                        
+                        <!-- Print Heading -->
+                        <div class="hidden print:block w-full">
+                            ${generatePrintHeader('TEACHER SCHEDULE', teacher)}
+                        </div>
+
+                        <!-- Screen Specific Header -->
+                        <div class="bg-slate-100 p-4 border-b border-slate-200 flex justify-between items-center print:hidden">
+                            <h4 class="font-bold text-slate-800 text-lg flex items-center gap-2"><i class="ph-fill ph-user text-indigo-500"></i> ${teacher}</h4>
+                            <div class="flex items-center gap-3">
+                                <button onclick="exportSingleTeacherSummary('${teacher.replace(/'/g, "\\'")}')" class="flex items-center gap-1 px-3 py-1 bg-white border border-slate-300 rounded text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm" title="Export this teacher's schedule to CSV">
+                                    <i class="ph ph-file-csv text-lg text-green-600"></i> Export CSV
+                                </button>
+                                <span class="text-xs font-bold bg-indigo-100 text-indigo-700 px-3 py-1 rounded-full">${classes.length} Classes</span>
+                            </div>
+                        </div>
+                `;
+                
+                if (classes.length === 0) {
+                    html += `<div class="p-6 text-center text-slate-400 italic print:hidden">No classes assigned for this teacher.</div></div>`;
+                } else {
+                    html += `<div class="overflow-x-auto print:overflow-visible">
+                                <table class="w-full text-left border-collapse min-w-[1000px] print:min-w-full">
+                                    <thead>
+                                        <tr>
+                                            <th class="bg-slate-50 p-3 border-b border-slate-200 w-40 font-semibold text-slate-600 text-sm print:border print:border-slate-400 print:bg-slate-100">Time / Day</th>
+                                            ${DAYS.map(d => `<th class="bg-slate-50 p-3 border-b border-l border-slate-200 font-semibold text-slate-600 text-center w-[16%] text-sm print:border print:border-slate-400 print:bg-slate-100">${d}</th>`).join('')}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                    `;
+
+                    slots.forEach((slot) => {
+                        if (slot.type === 'break') {
+                            html += `
+                                <tr class="bg-slate-50/50 print:bg-white">
+                                    <td class="p-3 border-b border-slate-200 font-medium text-slate-500 text-xs print:border print:border-slate-400">
+                                        <div class="flex items-center gap-2"><i class="ph ph-clock"></i> ${slot.time}</div>
+                                    </td>
+                                    <td colspan="${DAYS.length}" class="p-3 border-b border-l border-slate-200 text-center text-slate-400 text-xs font-medium tracking-widest uppercase bg-[repeating-linear-gradient(45deg,transparent,transparent_10px,#f8fafc_10px,#f8fafc_20px)] print:border print:border-slate-400 print:bg-slate-50 print:text-black">
+                                        ${slot.label || ''}
+                                    </td>
+                                </tr>
+                            `;
+                        } else {
+                            html += `<tr class="hover:bg-slate-50/50 transition-colors print:bg-white">
+                                <td class="p-3 border-b border-slate-200 text-xs font-medium text-slate-700 align-top print:border print:border-slate-400">
+                                    <div class="flex items-center gap-2 mt-1"><i class="ph ph-clock text-indigo-400 print:hidden"></i> ${slot.time}</div>
+                                </td>
+                            `;
+                            
+                            DAYS.forEach(day => {
+                                const dayClasses = classes.filter(c => c.day === day && c.time === slot.time);
+                                let cellClass = "p-3 border-b border-l border-slate-200 align-top text-center print:border print:border-slate-400";
+                                let cellContent = "";
+
+                                if (dayClasses.length === 0) {
+                                    cellContent = `<span class="text-slate-300">-</span>`;
+                                } else if (dayClasses.length === 1) {
+                                    const c = dayClasses[0];
+                                    cellContent = `
+                                        <div class="font-bold text-slate-900 text-sm">${c.section}</div>
+                                        <div class="text-indigo-600 text-xs font-semibold mt-1 print:text-slate-700">${c.subject}</div>
+                                    `;
+                                } else {
+                                    cellClass += " bg-red-50 print:bg-red-50";
+                                    cellContent = dayClasses.map(c => `
+                                        <div class="mb-2 last:mb-0">
+                                            <div class="font-bold text-red-800 text-sm">${c.section}</div>
+                                            <div class="text-red-600 text-xs font-semibold">${c.subject}</div>
+                                        </div>
+                                    `).join('<div class="w-full h-px bg-red-200 my-2 print:bg-slate-400"></div>');
+                                }
+
+                                html += `<td class="${cellClass}">${cellContent}</td>`;
+                            });
+
+                            html += `</tr>`;
+                        }
+                    });
+
+                    html += `</tbody></table></div></div>`;
+                }
+            });
+            document.getElementById('summaries-grid').innerHTML = html;
+        }
+
+        // --- ACTIONS & EVENTS ---
+        function setActiveSection(id) {
+            activeSection = id;
+            updateAll();
+        }
+
+        function handleCellChange(day, slotId, sectionId, field, value) {
+            if (!scheduleData[day]) scheduleData[day] = {};
+            if (!scheduleData[day][slotId]) scheduleData[day][slotId] = {};
+            if (!scheduleData[day][slotId][sectionId]) scheduleData[day][slotId][sectionId] = {};
+            
+            scheduleData[day][slotId][sectionId][field] = value;
+            updateAll();
+        }
+
+        function updatePrintOrientation() {
+            const orientation = document.getElementById('print-orientation').value;
+            const styleElement = document.getElementById('dynamic-print-style');
+            styleElement.innerHTML = `@media print { @page { size: ${orientation}; margin: 1cm; } }`;
+        }
+
+        function toggleSettings() {
+            isSettingsOpen = !isSettingsOpen;
+            const panelSettings = document.getElementById('panel-settings');
+            const panelSummaries = document.getElementById('panel-summaries');
+            const mainSchedule = document.getElementById('main-schedule-container');
+            const btnSettings = document.getElementById('btn-settings');
+            const btnSummaries = document.getElementById('btn-summaries');
+            
+            if (isSettingsOpen) {
+                isSummaryOpen = false;
+                panelSummaries.classList.add('hidden', 'print:hidden');
+                btnSummaries.className = 'px-4 py-2 border rounded-lg font-medium transition-colors text-sm flex items-center gap-2 shadow-sm bg-white text-slate-700 hover:bg-slate-50 border-slate-200';
+                
+                panelSettings.classList.remove('hidden');
+                panelSettings.classList.add('grid');
+                btnSettings.className = 'px-4 py-2 border rounded-lg font-medium transition-colors text-sm flex items-center gap-2 shadow-sm bg-indigo-50 border-indigo-200 text-indigo-700';
+                document.getElementById('text-settings').innerText = 'Close Settings';
+
+                mainSchedule.classList.remove('hidden', 'print:hidden');
+                mainSchedule.classList.add('print:block');
+                updateAll(); 
+            } else {
+                panelSettings.classList.add('hidden');
+                panelSettings.classList.remove('grid');
+                btnSettings.className = 'px-4 py-2 border rounded-lg font-medium transition-colors text-sm flex items-center gap-2 shadow-sm bg-white text-slate-700 hover:bg-slate-50 border-slate-200';
+                document.getElementById('text-settings').innerText = 'Settings & Data';
+            }
+        }
+
+        function toggleSummaries() {
+            isSummaryOpen = !isSummaryOpen;
+            const panelSummaries = document.getElementById('panel-summaries');
+            const panelSettings = document.getElementById('panel-settings');
+            const mainSchedule = document.getElementById('main-schedule-container');
+            const btnSummaries = document.getElementById('btn-summaries');
+            const btnSettings = document.getElementById('btn-settings');
+
+            if (isSummaryOpen) {
+                isSettingsOpen = false;
+                panelSettings.classList.add('hidden');
+                panelSettings.classList.remove('grid');
+                btnSettings.className = 'px-4 py-2 border rounded-lg font-medium transition-colors text-sm flex items-center gap-2 shadow-sm bg-white text-slate-700 hover:bg-slate-50 border-slate-200';
+                document.getElementById('text-settings').innerText = 'Settings & Data';
+
+                panelSummaries.classList.remove('hidden', 'print:hidden'); 
+                panelSummaries.classList.add('print:block');
+                
+                mainSchedule.classList.add('hidden', 'print:hidden'); 
+                mainSchedule.classList.remove('print:block');
+
+                btnSummaries.className = 'px-4 py-2 border rounded-lg font-medium transition-colors text-sm flex items-center gap-2 shadow-sm bg-indigo-50 border-indigo-200 text-indigo-700';
+                document.getElementById('text-summaries').innerText = 'Hide Summaries';
+                updateAll();
+            } else {
+                panelSummaries.classList.add('hidden', 'print:hidden');
+                panelSummaries.classList.remove('print:block');
+                
+                mainSchedule.classList.remove('hidden', 'print:hidden'); 
+                mainSchedule.classList.add('print:block');
+
+                btnSummaries.className = 'px-4 py-2 border rounded-lg font-medium transition-colors text-sm flex items-center gap-2 shadow-sm bg-white text-slate-700 hover:bg-slate-50 border-slate-200';
+                document.getElementById('text-summaries').innerText = 'Teacher Summaries';
+                updateAll();
+            }
+        }
+
+        function addSection() {
+            const input = document.getElementById('input-new-section');
+            const val = input.value.trim();
+            if (val) {
+                const newItems = val.split(/[,\n]+/).map(s => s.trim()).filter(s => s);
+                let added = false;
+                newItems.forEach(item => {
+                    if (!sections.some(sec => sec.label.toLowerCase() === item.toLowerCase())) {
+                        sections.push({ id: `sec${Date.now()}_${Math.floor(Math.random()*1000)}`, label: item });
+                        added = true;
+                    }
+                });
+                
+                if (added) {
+                    if (!activeSection) activeSection = sections[0].id;
+                    updateAll();
+                }
+                input.value = '';
+            }
+        }
+
+        function updateSectionLabel(id, newLabel) {
+            sections = sections.map(s => s.id === id ? { ...s, label: newLabel } : s);
+            updateAll();
+        }
+
+        function removeSection(id) {
+            customConfirm('Remove this section? All schedule data associated with it will be hidden.', () => {
+                sections = sections.filter(s => s.id !== id);
+                if (activeSection === id && sections.length > 0) {
+                    activeSection = sections[0].id;
+                } else if (sections.length === 0) {
+                    activeSection = null;
+                }
+                updateAll();
+            });
+        }
+
+        function addSubject() {
+            const input = document.getElementById('input-new-subject');
+            const val = input.value.trim();
+            if (val) {
+                const newItems = val.split(/[,\n]+/).map(s => s.trim()).filter(s => s && !subjects.some(existing => existing.toLowerCase() === s.toLowerCase()));
+                if (newItems.length > 0) {
+                    subjects.push(...newItems);
+                    updateAll();
+                }
+                input.value = '';
+            }
+        }
+
+        function removeSubject(sub) {
+            customConfirm(`Remove ${sub} from the list?`, () => {
+                subjects = subjects.filter(s => s !== sub);
+                updateAll();
+            });
+        }
+
+        function addTeacher() {
+            const input = document.getElementById('input-new-teacher');
+            const val = input.value.trim();
+            if (val) {
+                const newItems = val.split(/[,\n]+/).map(s => s.trim()).filter(s => s && !teachers.some(existing => existing.toLowerCase() === s.toLowerCase()));
+                if (newItems.length > 0) {
+                    teachers.push(...newItems);
+                    updateAll();
+                }
+                input.value = '';
+            }
+        }
+
+        function removeTeacher(tName) {
+            customConfirm(`Remove ${tName} from the list?`, () => {
+                teachers = teachers.filter(t => t !== tName);
+                updateAll();
+            });
+        }
+
+        function addSlot(type) {
+            const newId = `s${Date.now()}`;
+            if (type === 'class') {
+                slots.push({ id: newId, time: 'New Time', type: 'class' });
+            } else {
+                slots.push({ id: newId, time: 'New Time', type: 'break', label: 'New Break' });
+            }
+            updateAll();
+        }
+
+        function removeSlot(id) {
+            customConfirm('Remove this time slot?', () => {
+                slots = slots.filter(s => s.id !== id);
+                updateAll();
+            });
+        }
+
+        function updateSlotTime(id, newTime) {
+            slots = slots.map(s => s.id === id ? { ...s, time: newTime } : s);
+            updateAll();
+        }
+
+        function updateSlotLabel(id, newLabel) {
+            slots = slots.map(s => s.id === id ? { ...s, label: newLabel } : s);
+            updateAll();
+        }
+
+        // --- EXPORT & IMPORT ACTIONS ---
+        
+        // Custom robust CSV parser to accurately save and recreate the visual 2D grids
+        function exportToExcel() {
+            let csv = "";
+            sections.forEach(sec => {
+                csv += `"Class Schedule: ${sec.label}"\n`;
+                csv += `"Time / Day",${DAYS.map(d => `"${d}"`).join(',')}\n`;
+                
+                slots.forEach(slot => {
+                    let rowStr = `"${slot.time}"`;
+                    if (slot.type === 'break') {
+                        DAYS.forEach(() => rowStr += `,"[BREAK] ${slot.label || ''}"`);
+                    } else {
+                        DAYS.forEach(day => {
+                            const cell = scheduleData[day]?.[slot.id]?.[sec.id];
+                            const subj = cell?.subject || '';
+                            const teach = cell?.teacher || '';
+                            if (subj || teach) {
+                                // newline creates the vertical stack in the CSV cell
+                                rowStr += `,"${subj}\n${teach}"`;
+                            } else {
+                                rowStr += `,"-"`;
+                            }
+                        });
+                    }
+                    csv += rowStr + "\n";
+                });
+                csv += "\n\n";
+            });
+            downloadBlob(csv, 'text/csv;charset=utf-8;', `Class_Schedule_Export_${new Date().toISOString().split('T')[0]}.csv`);
+        }
+
+        // Individual teacher export function
+        function exportSingleTeacherSummary(teacher) {
+            let csv = "";
+            const classes = teacherSummaries[teacher];
+            if (!classes || classes.length === 0) {
+                customAlert("No classes to export for this teacher.");
+                return;
+            }
+
+            csv += `"Teacher Schedule: ${teacher}"\n`;
+            csv += `"Time / Day",${DAYS.map(d => `"${d}"`).join(',')}\n`;
+            
+            slots.forEach(slot => {
+                let rowStr = `"${slot.time}"`;
+                if (slot.type === 'break') {
+                    DAYS.forEach(() => rowStr += `,"[BREAK] ${slot.label || ''}"`);
+                } else {
+                    DAYS.forEach(day => {
+                        const dayClasses = classes.filter(c => c.day === day && c.time === slot.time);
+                        if (dayClasses.length === 0) {
+                            rowStr += `,"-"`;
+                        } else {
+                            const cellContent = dayClasses.map(c => `${c.section}\n${c.subject}`).join('\n---\n');
+                            rowStr += `,"${cellContent}"`;
+                        }
+                    });
+                }
+                csv += rowStr + "\n";
+            });
+
+            const safeName = teacher.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            downloadBlob(csv, 'text/csv;charset=utf-8;', `Schedule_${safeName}_${new Date().toISOString().split('T')[0]}.csv`);
+        }
+
+        function exportTeacherSummary() {
+            let csv = "";
+            const activeTeachers = Object.keys(teacherSummaries).sort();
+            
+            activeTeachers.forEach(teacher => {
+                const classes = teacherSummaries[teacher];
+                if (classes.length === 0) return;
+
+                csv += `"Teacher Schedule: ${teacher}"\n`;
+                csv += `"Time / Day",${DAYS.map(d => `"${d}"`).join(',')}\n`;
+                
+                slots.forEach(slot => {
+                    let rowStr = `"${slot.time}"`;
+                    if (slot.type === 'break') {
+                        DAYS.forEach(() => rowStr += `,"[BREAK] ${slot.label || ''}"`);
+                    } else {
+                        DAYS.forEach(day => {
+                            const dayClasses = classes.filter(c => c.day === day && c.time === slot.time);
+                            if (dayClasses.length === 0) {
+                                rowStr += `,"-"`;
+                            } else {
+                                const cellContent = dayClasses.map(c => `${c.section}\n${c.subject}`).join('\n---\n');
+                                rowStr += `,"${cellContent}"`;
+                            }
+                        });
+                    }
+                    csv += rowStr + "\n";
+                });
+                csv += "\n\n";
+            });
+            downloadBlob(csv, 'text/csv;charset=utf-8;', `All_Teacher_Schedules_${new Date().toISOString().split('T')[0]}.csv`);
+        }
+
+        function exportBackup() {
+            const data = { scheduleData, teachers, slots, subjects, sections, leftLogoData, rightLogoData, headerTextContentHtml };
+            downloadBlob(JSON.stringify(data), 'application/json', `Schedule_Backup_${new Date().toISOString().split('T')[0]}.json`);
+        }
+
+        function importBackup(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const content = e.target.result;
+                if (file.name.toLowerCase().endsWith('.csv')) {
+                    try {
+                        parseCSVToState(content);
+                        updateAll();
+                        customAlert("CSV Data imported successfully!");
+                    } catch (err) {
+                        console.error(err);
+                        customAlert("Invalid CSV format. Please ensure it matches the exported Class Schedule template.");
+                    }
+                } 
+                else {
+                    try {
+                        const data = JSON.parse(content);
+                        if (data.scheduleData) scheduleData = data.scheduleData;
+                        if (data.teachers) teachers = data.teachers;
+                        if (data.slots) slots = data.slots;
+                        if (data.subjects) subjects = data.subjects;
+                        if (data.sections) {
+                            sections = data.sections;
+                            activeSection = sections.length > 0 ? sections[0].id : null;
+                        }
+                        if (data.headerTextContentHtml) headerTextContentHtml = data.headerTextContentHtml;
+                        if (data.leftLogoData) leftLogoData = data.leftLogoData;
+                        if (data.rightLogoData) rightLogoData = data.rightLogoData;
+                        
+                        restoreHeaderUI();
+                        updateAll();
+                        customAlert("JSON Backup imported successfully!");
+                    } catch (err) {
+                        customAlert("Invalid JSON file format.");
+                    }
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // Custom parser to properly understand newlines inside quotes generated by Excel
+        function parseCSVText(text) {
+            let ret = [];
+            let row = [];
+            let val = "";
+            let inQuotes = false;
+            for (let i = 0; i < text.length; i++) {
+                let c = text[i];
+                let nc = text[i+1];
+                if (c === '"') {
+                    if (inQuotes && nc === '"') {
+                        val += '"';
+                        i++; 
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (c === ',' && !inQuotes) {
+                    row.push(val);
+                    val = "";
+                } else if ((c === '\n' || c === '\r') && !inQuotes) {
+                    if (c === '\r' && nc === '\n') i++;
+                    row.push(val);
+                    ret.push(row);
+                    row = [];
+                    val = "";
+                } else {
+                    val += c;
+                }
+            }
+            if (val !== "" || row.length > 0) {
+                row.push(val);
+                ret.push(row);
+            }
+            return ret.filter(r => r.some(c => c.trim() !== ''));
+        }
+
+        function parseCSVToState(csvText) {
+            const rows = parseCSVText(csvText);
+            
+            let newSlotsMap = new Map();
+            let newSectionsMap = new Map();
+            let newScheduleData = {};
+            let newSubjects = new Set(subjects); 
+            let newTeachers = new Set(teachers); 
+            
+            let currentSection = null;
+            let dayHeaders = [];
+
+            for (let i = 0; i < rows.length; i++) {
+                const row = rows[i];
+                if (!row || row.length === 0) continue;
+
+                if (row[0] && row[0].startsWith('Class Schedule: ')) {
+                    const secLabel = row[0].replace('Class Schedule: ', '').trim();
+                    let sectionId = `sec${Date.now()}_${newSectionsMap.size}`;
+                    const existing = Array.from(newSectionsMap.values()).find(s => s.label === secLabel);
+                    if (existing) sectionId = existing.id;
+                    else newSectionsMap.set(secLabel, { id: sectionId, label: secLabel });
+                    
+                    currentSection = { id: sectionId, label: secLabel };
+                    continue;
+                }
+
+                if (row[0] === 'Time / Day') {
+                    dayHeaders = row.slice(1).map(d => d.trim());
+                    continue;
+                }
+
+                if (currentSection && row[0] && dayHeaders.length > 0 && row[0] !== 'Time / Day') {
+                    const time = row[0].trim();
+                    
+                    const isBreak = row[1] && row[1].startsWith('[BREAK]');
+                    
+                    let slotId = '';
+                    let existingSlot = Array.from(newSlotsMap.values()).find(s => s.time === time);
+                    if (existingSlot) {
+                        slotId = existingSlot.id;
+                    } else {
+                        slotId = `s${Date.now()}_${newSlotsMap.size}`;
+                        newSlotsMap.set(time, { 
+                            id: slotId, 
+                            time: time, 
+                            type: isBreak ? 'break' : 'class',
+                            label: isBreak ? row[1].replace('[BREAK]', '').trim() : ''
+                        });
+                    }
+
+                    if (isBreak) continue;
+
+                    for (let col = 1; col <= dayHeaders.length; col++) {
+                        const day = dayHeaders[col-1];
+                        if (!DAYS.includes(day)) continue;
+
+                        const cellContent = row[col] || '';
+                        if (!cellContent || cellContent === '-' || cellContent.trim() === '') continue;
+
+                        const parts = cellContent.split('\n');
+                        const subject = parts[0] ? parts[0].trim() : '';
+                        const teacher = parts[1] ? parts[1].trim() : '';
+
+                        if (!newScheduleData[day]) newScheduleData[day] = {};
+                        if (!newScheduleData[day][slotId]) newScheduleData[day][slotId] = {};
+                        
+                        if (subject) newSubjects.add(subject);
+                        if (teacher) newTeachers.add(teacher);
+
+                        newScheduleData[day][slotId][currentSection.id] = { subject, teacher };
+                    }
+                }
+            }
+
+            if (newSectionsMap.size === 0) throw new Error("No valid sections found in CSV");
+
+            slots = Array.from(newSlotsMap.values());
+            sections = Array.from(newSectionsMap.values());
+            subjects = Array.from(newSubjects);
+            teachers = Array.from(newTeachers);
+            scheduleData = newScheduleData;
+            activeSection = sections.length > 0 ? sections[0].id : null;
+        }
+
+        function saveToDrive() {
+            if (typeof google === 'undefined' || !google.script) return;
+            const data = { scheduleData, teachers, slots, subjects, sections, leftLogoData, rightLogoData, headerTextContentHtml };
+            const defaultName = `Class_Schedule_Backup_${new Date().toISOString().split('T')[0]}.json`;
+            
+            customPrompt("Enter a file name for this backup:", defaultName, (fileName) => {
+                if (!fileName.toLowerCase().endsWith('.json')) fileName += '.json';
+
+                document.getElementById('modal-title').innerText = "Saving to Google Drive...";
+                document.getElementById('modal-message').innerText = "Please wait while your schedule is backed up...";
+                document.getElementById('modal-cancel').style.display = 'none';
+                modalInput.classList.add('hidden'); 
+                modalOverlay.classList.remove('hidden');
+                modalOverlay.classList.add('flex');
+                
+                google.script.run.withSuccessHandler((msg) => {
+                    customAlert(msg);
+                }).withFailureHandler((err) => {
+                    customAlert("Error saving: " + err.message);
+                }).saveBackupToDrive(JSON.stringify(data), fileName);
+            });
+        }
+
+        function loadFromDrive() {
+            if (typeof google === 'undefined' || !google.script) return;
+            
+            customPrompt("Enter the exact file name to load:", "Class_Schedule_Backup.json", (fileName) => {
+                if (!fileName.toLowerCase().endsWith('.json')) fileName += '.json';
+
+                document.getElementById('modal-title').innerText = "Loading from Google Drive...";
+                document.getElementById('modal-message').innerText = "Please wait while we retrieve your backup...";
+                document.getElementById('modal-cancel').style.display = 'none';
+                modalInput.classList.add('hidden'); 
+                modalOverlay.classList.remove('hidden');
+                modalOverlay.classList.add('flex');
+                
+                google.script.run.withSuccessHandler((jsonStr) => {
+                    closeModal();
+                    if (jsonStr) {
+                        try {
+                            const data = JSON.parse(jsonStr);
+                            if (data.scheduleData) scheduleData = data.scheduleData;
+                            if (data.teachers) teachers = data.teachers;
+                            if (data.slots) slots = data.slots;
+                            if (data.subjects) subjects = data.subjects;
+                            if (data.sections) {
+                                sections = data.sections;
+                                activeSection = sections.length > 0 ? sections[0].id : null;
+                            }
+                            if (data.headerTextContentHtml) headerTextContentHtml = data.headerTextContentHtml;
+                            if (data.leftLogoData) leftLogoData = data.leftLogoData;
+                            if (data.rightLogoData) rightLogoData = data.rightLogoData;
+                            
+                            restoreHeaderUI();
+                            updateAll();
+                            customAlert(`Data loaded from ${fileName} successfully!`);
+                        } catch (e) {
+                            customAlert("Invalid data format found in Drive.");
+                        }
+                    } else {
+                        customAlert(`No backup found with the name "${fileName}" in your Google Drive.`);
+                    }
+                }).withFailureHandler((err) => {
+                    customAlert("Error loading: " + err.message);
+                }).loadBackupFromDrive(fileName);
+            });
+        }
+
+        function copyTeacherSummary() {
+            let text = "TEACHER SCHEDULES SUMMARY\n\n";
+            Object.keys(teacherSummaries).forEach(teacher => {
+                const entries = teacherSummaries[teacher];
+                text += `=== ${teacher.toUpperCase()} (${entries.length} classes) ===\n`;
+                if (entries.length === 0) {
+                    text += "No classes assigned.\n";
+                } else {
+                    entries.forEach(entry => {
+                        text += `- ${entry.day} | ${entry.time} | ${entry.section} | ${entry.subject}\n`;
+                    });
+                }
+                text += "\n";
+            });
+
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                const btnText = document.getElementById('text-copy');
+                const btnIcon = document.getElementById('icon-copy');
+                btnText.innerText = "Copied to Clipboard!";
+                btnIcon.className = "ph-fill ph-check-circle";
+                
+                setTimeout(() => {
+                    btnText.innerText = "Copy Summaries to Document";
+                    btnIcon.className = "ph ph-copy";
+                }, 2000);
+            } catch (err) {
+                console.error('Copy failed', err);
+            }
+            document.body.removeChild(textArea);
+        }
+
+        function downloadBlob(content, type, filename) {
+            const blob = new Blob([content], { type: type });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+        }
+
+        function loadDemoData() {
+            scheduleData = {
+                'Monday': {
+                    's1': {
+                        'g7a': { subject: 'Mathematics', teacher: 'Mr. Smith' },
+                        'g7b': { subject: 'Science', teacher: 'Mrs. Davis' },
+                        'g8a': { subject: 'English', teacher: 'Mr. Smith' },
+                    },
+                    's2': {
+                        'g11': { subject: 'Physics', teacher: 'Dr. Brown' },
+                        'g12': { subject: 'Chemistry', teacher: 'Dr. Brown' } 
+                    }
+                },
+                'Tuesday': {
+                    's1': {
+                        'g7a': { subject: 'History', teacher: 'Ms. Wilson' }
+                    }
+                }
+            };
+            if (sections.some(s => s.id === 'g7a')) {
+                activeSection = 'g7a';
+            }
+            updateAll();
+        }
+
+        function clearData() {
+            customConfirm("Are you sure you want to clear the entire schedule?", () => {
+                scheduleData = {};
+                updateAll();
+            });
+        }
+
+        const modalOverlay = document.getElementById('modal-overlay');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const modalInput = document.getElementById('modal-input');
+        const modalCancel = document.getElementById('modal-cancel');
+        const modalConfirm = document.getElementById('modal-confirm');
+
+        function customConfirm(message, callback) {
+            modalTitle.innerText = "Confirmation Required";
+            modalMessage.innerText = message;
+            modalInput.classList.add('hidden');
+            modalCancel.style.display = 'block';
+            modalOverlay.classList.remove('hidden');
+            modalOverlay.classList.add('flex');
+
+            modalConfirm.onclick = () => {
+                closeModal();
+                callback();
+            };
+            modalCancel.onclick = closeModal;
+        }
+
+        function customPrompt(message, defaultValue, callback) {
+            modalTitle.innerText = "Input Required";
+            modalMessage.innerText = message;
+            modalInput.value = defaultValue;
+            modalInput.classList.remove('hidden');
+            modalCancel.style.display = 'block';
+            modalOverlay.classList.remove('hidden');
+            modalOverlay.classList.add('flex');
+
+            modalConfirm.onclick = () => {
+                const val = modalInput.value.trim();
+                if (val) {
+                    callback(val);
+                } else {
+                    modalInput.focus();
+                }
+            };
+            modalCancel.onclick = closeModal;
+            
+            setTimeout(() => {
+                modalInput.focus();
+                modalInput.select();
+            }, 100);
+        }
+
+        function customAlert(message) {
+            modalTitle.innerText = "Notice";
+            modalMessage.innerText = message;
+            modalInput.classList.add('hidden');
+            modalCancel.style.display = 'none';
+            modalOverlay.classList.remove('hidden');
+            modalOverlay.classList.add('flex');
+            
+            modalConfirm.onclick = closeModal;
+        }
+
+        function closeModal() {
+            modalOverlay.classList.add('hidden');
+            modalOverlay.classList.remove('flex');
+            modalInput.classList.add('hidden');
+            modalInput.value = '';
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
